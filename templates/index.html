@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}NBA Player Dashboard{% endblock %}
+
+{% block content %}
+
+<div class="row mb-4">
+    <div class="col">
+        <h2 class="fw-bold">Player Comparison Dashboard</h2>
+        <p class="text-muted">Filter players, select up to 4, and compare their stats.</p>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-header">🔍 Filter Players</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">Team</label>
+                <select class="form-select" id="filterTeam">
+                    <option value="">All Teams</option>
+                    {% for team in teams %}
+                    <option value="{{ team }}">{{ team }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Position</label>
+                <select class="form-select" id="filterPosition">
+                    <option value="">All Positions</option>
+                    {% for position in positions %}
+                    <option value="{{ position }}">{{ position }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Min Age</label>
+                <input type="number" class="form-control" id="filterAgeMin" placeholder="e.g. 20" min="18" max="45">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Max Age</label>
+                <input type="number" class="form-control" id="filterAgeMax" placeholder="e.g. 30" min="18" max="45">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-primary w-100" onclick="applyFilters()">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Selected Players Bar -->
+<div class="card mb-4" id="selectionBar" style="display: none !important;">
+    <div class="card-body d-flex align-items-center justify-content-between">
+        <div>
+            <span class="fw-bold me-2">Selected:</span>
+            <span id="selectedNames" class="text-muted">None</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-danger btn-sm" onclick="clearSelection()">Clear</button>
+            <button class="btn btn-primary btn-sm" onclick="compareSelected()">Compare →</button>
+        </div>
+    </div>
+</div>
+
+<!-- Player List -->
+<div class="row g-3" id="playerList">
+    <div class="col-12 text-center text-muted py-5">
+        <p>Apply filters to load players.</p>
+    </div>
+</div>
+
+{% endblock %}
+
+
+{% block extra_scripts %}
+<script>
+    // Track selected players as {player_id: name}
+    let selected = {};
+
+    function applyFilters() {
+        const team = document.getElementById("filterTeam").value;
+        const position = document.getElementById("filterPosition").value;
+        const ageMin = document.getElementById("filterAgeMin").value;
+        const ageMax = document.getElementById("filterAgeMax").value;
+
+        // Build query string
+        const params = new URLSearchParams();
+        if (team) params.append("team", team);
+        if (position) params.append("position", position);
+        if (ageMin) params.append("age_min", ageMin);
+        if (ageMax) params.append("age_max", ageMax);
+
+        fetch(`/api/players?${params.toString()}`)
+            .then(res => res.json())
+            .then(players => renderPlayers(players))
+            .catch(err => console.error("Error fetching players:", err));
+    }
+
+    function renderPlayers(players) {
+        const list = document.getElementById("playerList");
+
+        if (players.length === 0) {
+            list.innerHTML = `<div class="col-12 text-center text-muted py-5">
+                <p>No players found with those filters.</p>
+            </div>`;
+            return;
+        }
+
+        list.innerHTML = players.map(p => `
+            <div class="col-md-3 col-sm-6">
+                <div class="card player-card p-3 ${selected[p.player_id] ? 'selected' : ''}"
+                     id="card-${p.player_id}"
+                     onclick="toggleSelect(${p.player_id}, '${p.name.replace(/'/g, "\\'")}')">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <strong>${p.name}</strong>
+                        <span class="badge-position">${p.position || '?'}</span>
+                    </div>
+                    <div class="text-muted small mb-1">${p.team}</div>
+                    <div class="small">
+                        <span class="me-2">🏀 ${p.pts} PPG</span>
+                        <span class="me-2">🎯 ${p.fg_pct}%</span>
+                    </div>
+                    <div class="small mt-1">
+                        <span class="me-2">🤝 ${p.ast} AST</span>
+                        <span>🛡️ ${p.stl} STL</span>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    function toggleSelect(playerId, playerName) {
+        if (selected[playerId]) {
+            // Deselect
+            delete selected[playerId];
+            document.getElementById(`card-${playerId}`).classList.remove("selected");
+        } else {
+            if (Object.keys(selected).length >= 4) {
+                alert("You can compare up to 4 players at a time.");
+                return;
+            }
+            // Select
+            selected[playerId] = playerName;
+            document.getElementById(`card-${playerId}`).classList.add("selected");
+        }
+        updateSelectionBar();
+    }
+
+    function updateSelectionBar() {
+        const bar = document.getElementById("selectionBar");
+        const names = document.getElementById("selectedNames");
+        const count = Object.keys(selected).length;
+
+        if (count === 0) {
+            bar.style.display = "none !important";
+            bar.style.setProperty("display", "none", "important");
+        } else {
+            bar.style.setProperty("display", "flex", "important");
+            names.textContent = Object.values(selected).join(", ");
+        }
+    }
+
+    function clearSelection() {
+        selected = {};
+        document.querySelectorAll(".player-card.selected").forEach(card => {
+            card.classList.remove("selected");
+        });
+        updateSelectionBar();
+    }
+
+    function compareSelected() {
+        const ids = Object.keys(selected);
+        if (ids.length < 2) {
+            alert("Please select at least 2 players to compare.");
+            return;
+        }
+        const params = ids.map(id => `ids=${id}`).join("&");
+        window.location.href = `/compare?${params}`;
+    }
+</script>
+{% endblock %}

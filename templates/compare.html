@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}Compare Players{% endblock %}
+
+{% block content %}
+
+<div class="row mb-4">
+    <div class="col d-flex align-items-center justify-content-between">
+        <div>
+            <h2 class="fw-bold">Player Comparison</h2>
+            <p class="text-muted mb-0">Comparing {{ players|length }} players</p>
+        </div>
+        <a href="/" class="btn btn-outline-danger">← Back</a>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+{% if players %}
+
+<!-- Player Summary Cards -->
+<div class="row g-3 mb-5">
+    {% for player in players %}
+    <div class="col-md-3 col-sm-6">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <strong>{{ player.name }}</strong>
+                <span class="badge-position">{{ player.position or '?' }}</span>
+            </div>
+            <div class="text-muted small mb-3">{{ player.team }}</div>
+            <div class="small">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Points</span><strong>{{ player.pts }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Assists</span><strong>{{ player.ast }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Rebounds</span><strong>{{ player.reb }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Steals</span><strong>{{ player.stl }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Blocks</span><strong>{{ player.blk }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>FG%</span><strong>{{ player.fg_pct }}%</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>3P%</span><strong>{{ player.fg3_pct }}%</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>FT%</span><strong>{{ player.ft_pct }}%</strong>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span>AST/TO</span><strong>{{ player.ast_to_ratio }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Charts -->
+<div class="row g-4">
+
+    <!-- Radar Chart — Overall Profile -->
+    <div class="col-md-6">
+        <div class="card p-3">
+            <div class="card-header mb-3">Overall Profile</div>
+            <canvas id="radarChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Bar Chart — Scoring & Efficiency -->
+    <div class="col-md-6">
+        <div class="card p-3">
+            <div class="card-header mb-3">Scoring & Shooting</div>
+            <canvas id="scoringChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Bar Chart — Playmaking -->
+    <div class="col-md-6">
+        <div class="card p-3">
+            <div class="card-header mb-3">Playmaking</div>
+            <canvas id="playmakingChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Bar Chart — Defense -->
+    <div class="col-md-6">
+        <div class="card p-3">
+            <div class="card-header mb-3">Defense</div>
+            <canvas id="defenseChart"></canvas>
+        </div>
+    </div>
+
+</div>
+
+{% endif %}
+{% endblock %}
+
+
+{% block extra_scripts %}
+{% if players %}
+<script>
+    // Player data passed from Flask
+    const players = {{ players | tojson }};
+
+    // Color palette for up to 4 players
+    const colors = [
+        { border: "#e94560", background: "rgba(233, 69, 96, 0.2)" },
+        { border: "#00b4d8", background: "rgba(0, 180, 216, 0.2)" },
+        { border: "#06d6a0", background: "rgba(6, 214, 160, 0.2)" },
+        { border: "#ffd166", background: "rgba(255, 209, 102, 0.2)" },
+    ];
+
+    const names = players.map(p => p.name);
+
+    // ─── Radar Chart ───────────────────────────────────────
+    // Normalize values to 0-10 scale for radar readability
+    function normalize(value, max) {
+        return Math.min((value / max) * 10, 10).toFixed(1);
+    }
+
+    const radarData = {
+        labels: ["Scoring", "Assists", "Rebounds", "Steals", "Blocks", "FG%"],
+        datasets: players.map((p, i) => ({
+            label: p.name,
+            data: [
+                normalize(p.pts, 35),
+                normalize(p.ast, 12),
+                normalize(p.reb, 15),
+                normalize(p.stl, 3),
+                normalize(p.blk, 4),
+                normalize(p.fg_pct, 70),
+            ],
+            borderColor: colors[i].border,
+            backgroundColor: colors[i].background,
+            borderWidth: 2,
+            pointBackgroundColor: colors[i].border,
+        }))
+    };
+
+    new Chart(document.getElementById("radarChart"), {
+        type: "radar",
+        data: radarData,
+        options: {
+            scales: {
+                r: {
+                    min: 0,
+                    max: 10,
+                    ticks: { color: "#888", stepSize: 2 },
+                    grid: { color: "#0f3460" },
+                    angleLines: { color: "#0f3460" },
+                    pointLabels: { color: "#eaeaea", font: { size: 12 } }
+                }
+            },
+            plugins: {
+                legend: { labels: { color: "#eaeaea" } }
+            }
+        }
+    });
+
+    // ─── Scoring & Shooting Chart ───────────────────────────
+    new Chart(document.getElementById("scoringChart"), {
+        type: "bar",
+        data: {
+            labels: ["PPG", "FG%", "3P%", "FT%"],
+            datasets: players.map((p, i) => ({
+                label: p.name,
+                data: [p.pts, p.fg_pct, p.fg3_pct, p.ft_pct],
+                backgroundColor: colors[i].background,
+                borderColor: colors[i].border,
+                borderWidth: 2,
+            }))
+        },
+        options: {
+            plugins: {
+                legend: { labels: { color: "#eaeaea" } }
+            },
+            scales: {
+                x: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } },
+                y: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } }
+            }
+        }
+    });
+
+    // ─── Playmaking Chart ──────────────────────────────────
+    new Chart(document.getElementById("playmakingChart"), {
+        type: "bar",
+        data: {
+            labels: ["Assists", "Turnovers", "AST/TO Ratio"],
+            datasets: players.map((p, i) => ({
+                label: p.name,
+                data: [p.ast, p.tov, p.ast_to_ratio],
+                backgroundColor: colors[i].background,
+                borderColor: colors[i].border,
+                borderWidth: 2,
+            }))
+        },
+        options: {
+            plugins: {
+                legend: { labels: { color: "#eaeaea" } }
+            },
+            scales: {
+                x: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } },
+                y: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } }
+            }
+        }
+    });
+
+    // ─── Defense Chart ─────────────────────────────────────
+    new Chart(document.getElementById("defenseChart"), {
+        type: "bar",
+        data: {
+            labels: ["Steals", "Blocks", "Rebounds"],
+            datasets: players.map((p, i) => ({
+                label: p.name,
+                data: [p.stl, p.blk, p.reb],
+                backgroundColor: colors[i].background,
+                borderColor: colors[i].border,
+                borderWidth: 2,
+            }))
+        },
+        options: {
+            plugins: {
+                legend: { labels: { color: "#eaeaea" } }
+            },
+            scales: {
+                x: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } },
+                y: { ticks: { color: "#eaeaea" }, grid: { color: "#0f3460" } }
+            }
+        }
+    });
+</script>
+{% endif %}
+{% endblock %}
